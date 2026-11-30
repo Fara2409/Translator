@@ -1,0 +1,82 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { targetLangs } from '../src/room/targets.js';
+import { feedReducer, emptyFeed, PAUSE_MS } from '../src/room/feed.js';
+
+test('targetLangs: уникальные языки остальных, без моего', () => {
+  assert.deepEqual(targetLangs('tr', [{ speech_lang: 'ru' }, { speech_lang: 'ru' }, { speech_lang: 'tr' }]), ['ru']);
+  assert.deepEqual(targetLangs('ru', [{ speech_lang: 'tr' }, { speech_lang: 'az' }]), ['tr', 'az']);
+});
+
+test('Review Focus 5: все на моём языке → переводить некому', () => {
+  assert.deepEqual(targetLangs('ru', [{ speech_lang: 'ru' }]), []);
+  assert.deepEqual(targetLangs('ru', []), []);
+});
+
+test('targetLangs: не больше трёх языков и только известные', () => {
+  assert.deepEqual(
+    targetLangs('ru', [{ speech_lang: 'tr' }, { speech_lang: 'az' }, { speech_lang: 'en' }, { speech_lang: 'de' }, {}]),
+    ['tr', 'az', 'en'],
+  );
+});
+
+const ev = (o) => ({ u: 'u1', s: 'A', n: 'Ахмет', k: 'out', l: 'ru', t: '', at: 0, ...o });
+
+test('слушатель видит перевод на свой язык и оригинал мелко', () => {
+  let st = emptyFeed;
+  st = feedReducer(st, ev({ k: 'in', l: null, t: 'Yemek ', at: 0 }), { myId: 'B', myLang: 'ru' });
+  st = feedReducer(st, ev({ t: 'Как вам ', at: 100 }), { myId: 'B', myLang: 'ru' });
+  st = feedReducer(st, ev({ t: 'ужин?', at: 200 }), { myId: 'B', myLang: 'ru' });
+  assert.equal(st.cards.length, 1);
+  assert.deepEqual(
+    { name: st.cards[0].name, original: st.cards[0].original, translation: st.cards[0].translation },
+    { name: 'Ахмет', original: 'Yemek ', translation: 'Как вам ужин?' },
+  );
+});
+
+test('перевод на чужой язык игнорируется', () => {
+  const st = feedReducer(emptyFeed, ev({ l: 'az', t: 'Salam' }), { myId: 'B', myLang: 'ru' });
+  assert.equal(st.cards.length, 0);
+});
+
+test('говорящий видит свои слова как оригинал', () => {
+  let st = feedReducer(emptyFeed, ev({ k: 'in', l: null, t: 'Merhaba' }), { myId: 'A', myLang: 'tr' });
+  st = feedReducer(st, ev({ t: 'Привет' }), { myId: 'A', myLang: 'tr' });
+  assert.equal(st.cards.length, 1);
+  assert.equal(st.cards[0].original, 'Merhaba');
+  assert.equal(st.cards[0].mine, true);
+});
+
+test('Review Focus 3: двое говорят одновременно — карточки не смешиваются', () => {
+  const ctx = { myId: 'C', myLang: 'ru' };
+  let st = emptyFeed;
+  st = feedReducer(st, ev({ u: 'a1', s: 'A', n: 'Ахмет', t: 'Раз ', at: 0 }), ctx);
+  st = feedReducer(st, ev({ u: 'b1', s: 'B', n: 'Айсель', t: 'Один ', at: 50 }), ctx);
+  st = feedReducer(st, ev({ u: 'a1', s: 'A', n: 'Ахмет', t: 'два', at: 100 }), ctx);
+  st = feedReducer(st, ev({ u: 'b1', s: 'B', n: 'Айсель', t: 'два', at: 150 }), ctx);
+  assert.deepEqual(st.cards.map((c) => [c.name, c.translation]), [['Ахмет', 'Раз два'], ['Айсель', 'Один два']]);
+});
+
+test(`пауза больше ${PAUSE_MS} мс у того же говорящего — новая карточка`, () => {
+  const ctx = { myId: 'B', myLang: 'ru' };
+  let st = feedReducer(emptyFeed, ev({ t: 'Первая.', at: 0 }), ctx);
+  st = feedReducer(st, ev({ t: 'Вторая.', at: 2100 }), ctx);
+  assert.deepEqual(st.cards.map((c) => c.translation), ['Первая.', 'Вторая.']);
+  st = feedReducer(st, ev({ t: ' И ещё.', at: 3000 }), ctx);
+  assert.deepEqual(st.cards.map((c) => c.translation), ['Первая.', 'Вторая. И ещё.']);
+});
+
+test('новое нажатие «Говорю» (новый u) — новая карточка', () => {
+  const ctx = { myId: 'B', myLang: 'ru' };
+  let st = feedReducer(emptyFeed, ev({ u: 'x1', t: 'Да.', at: 0 }), ctx);
+  st = feedReducer(st, ev({ u: 'x2', t: 'Нет.', at: 500 }), ctx);
+  assert.equal(st.cards.length, 2);
+});
+
+test('лента хранит не больше 200 карточек', () => {
+  const ctx = { myId: 'B', myLang: 'ru' };
+  let st = emptyFeed;
+  for (let i = 0; i < 205; i++) st = feedReducer(st, ev({ u: 'u' + i, t: String(i), at: i }), ctx);
+  assert.equal(st.cards.length, 200);
+  assert.equal(st.cards[0].translation, '5');
+});

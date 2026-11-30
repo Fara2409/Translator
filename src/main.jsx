@@ -2,6 +2,10 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
 import './styles.css';
+import { capturePendingJoin } from './lib/pending.js';
+
+// Открыли ссылку из QR-кода — запоминаем её до входа в аккаунт.
+capturePendingJoin();
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
