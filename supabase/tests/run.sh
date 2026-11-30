@@ -11,4 +11,7 @@ trap "$RUN \"$PG/pg_ctl -D $DIR/data stop -m immediate >/dev/null\"; rm -rf $DIR
 P="psql -h $DIR -U postgres -d postgres -v ON_ERROR_STOP=1 -q"
 $P -f supabase/tests/stubs.sql
 for f in supabase/sql/*.sql; do $P -f "$f"; done
-$P -f supabase/tests/rls_test.sql > $DIR/out 2>&1 || { grep -v "NOTICE:  ok" $DIR/out | grep -v "^ \|^-\|^(\|^$" ; exit 1; }; echo "проверок пройдено: $(grep -c "NOTICE:  ok" $DIR/out)"; grep "ВСЕ ПРОВЕРКИ" $DIR/out
+for t in rls_test usage_test; do
+  $P -f supabase/tests/$t.sql > $DIR/out 2>&1 || { grep -v "NOTICE:  ok" $DIR/out | grep -v "^ \\|^-\\|^(\\|^$" ; exit 1; }
+  echo "$t: проверок пройдено $(grep -c "NOTICE:  ok" $DIR/out)"
+done
