@@ -227,10 +227,10 @@ async function start() {
         model: MODEL,
         generationConfig: {
           responseModalities: ['AUDIO'],
-          inputAudioTranscription: {},
-          outputAudioTranscription: {},
           translationConfig: { targetLanguageCode: langEl.value, echoTargetLanguage: false }
-        }
+        },
+        inputAudioTranscription: {},
+        outputAudioTranscription: {}
       }
     }));
     startedAt = Date.now();
