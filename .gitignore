@@ -1,0 +1,14 @@
+# Зависимости и сборка
+node_modules/
+dist/
+
+# Секреты — никогда не в репозиторий
+.env
+.env.*
+*.key
+client_secret_*.json
+
+# Служебные файлы
+.superpowers/
+.DS_Store
+Thumbs.db
