@@ -292,3 +292,4 @@ test('после конца фразы — заново: следующую фр
   az.onAudio('A2'); ru.onAudio('R1'); ru.onOutput('Здравствуйте');
   assert.deepEqual(heard, [['A1', 'az'], ['R1', 'ru']]);
 });
+
