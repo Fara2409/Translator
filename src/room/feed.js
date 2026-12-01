@@ -4,7 +4,9 @@
 //   l — язык перевода, t — кусочек текста, at — когда пришло (мс).
 // Карточка продолжается, пока тот же человек в том же нажатии говорит без паузы > PAUSE_MS.
 
-export const PAUSE_MS = 2000;
+// Главное деление фраз — по сигналу Google (новый u после конца фразы, см. session.js).
+// Пауза — запасной вариант, если сигнал не пришёл.
+export const PAUSE_MS = 3500;
 const MAX_CARDS = 200;
 
 export const emptyFeed = { cards: [] };
@@ -50,4 +52,13 @@ export function feedReducer(state, e, { myId, myLang, acceptAnyLang = false }) {
 export function splitFeed(cards) {
   if (!cards.length) return { pinned: null, history: [] };
   return { pinned: cards[cards.length - 1], history: cards.slice(0, -1).reverse() };
+}
+
+// Размер шрифта закреплённой фразы: длинная фраза — мельче, чтобы помещалась без прокрутки.
+export function pinnedSize(text) {
+  const n = (text || '').length;
+  if (n <= 60) return 30;
+  if (n <= 120) return 26;
+  if (n <= 200) return 22;
+  return 19;
 }

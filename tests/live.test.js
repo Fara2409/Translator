@@ -241,7 +241,7 @@ test('ответы сервера превращаются в понятные �
   for (const [error, state] of [['busy', 'busy'], ['daily_limit', 'limit'], ['room_closed', 'room_closed'], ['gemini_error', 'error']]) {
     const { s, log } = makeSession({ requestTokens: async () => ({ error }) });
     await s.start();
-    assert.deepEqual(log.states, ['connecting', state], error);
+    assert.equal(log.states.at(-1), state, error);
   }
 });
 
@@ -293,3 +293,94 @@ test('после конца фразы — заново: следующую фр
   assert.deepEqual(heard, [['A1', 'az'], ['R1', 'ru']]);
 });
 
+
+// ---------- Быстрый старт ----------
+function deferred() { let resolve; const p = new Promise((r) => { resolve = r; }); return { p, resolve }; }
+
+test('быстрый старт: «говорите» сразу, звук копится, пока подключаемся, и уходит по порядку', async () => {
+  const d = deferred();
+  const { s, log, chunk } = makeSession({ targetLangs: ['az', 'ru'], requestTokens: () => d.p });
+  const started = s.start();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(log.states.at(-1), 'live', 'микрофон уже слушает, хотя ключей ещё нет');
+  chunk(0.5); chunk(0.5); chunk(0.5);
+  assert.equal(log.translators.length, 0, 'переводчиков ещё нет');
+  d.resolve({ sessions: [{ session_id: 's0', target_lang: 'az', token: 't0' }, { session_id: 's1', target_lang: 'ru', token: 't1' }] });
+  await started;
+  assert.deepEqual(log.translators.map((t) => t.chunks), [3, 3], 'накопленные 3 куска ушли в оба переводчика');
+  chunk(0.5);
+  assert.deepEqual(log.translators.map((t) => t.chunks), [4, 4]);
+});
+
+test('быстрый старт: копим не больше 10 секунд звука', async () => {
+  const d = deferred();
+  const { s, log, chunk } = makeSession({ requestTokens: () => d.p });
+  const started = s.start();
+  await new Promise((r) => setImmediate(r));
+  for (let i = 0; i < 150; i++) chunk(0.5);
+  d.resolve({ sessions: [{ session_id: 's0', target_lang: 'ru', token: 't0' }] });
+  await started;
+  assert.equal(log.translators[0].chunks, 100);
+});
+
+test('быстрый старт: «Стоп» до подключения — микрофон выключен сразу, сессии потом закрыты', async () => {
+  const d = deferred();
+  const { s, log } = makeSession({ requestTokens: () => d.p });
+  const started = s.start();
+  await new Promise((r) => setImmediate(r));
+  await s.stop('user');
+  assert.equal(log.micStopped, 1);
+  assert.equal(log.states.at(-1), 'stopped:user');
+  d.resolve({ sessions: [{ session_id: 's0', target_lang: 'ru', token: 't0' }] });
+  await started;
+  assert.deepEqual(log.ended, [['s0']], 'выданные ключи вернули серверу');
+  assert.equal(log.translators.length, 0, 'к Google не подключались');
+  assert.equal(s.isActive, false);
+});
+
+test('быстрый старт: ошибка сервера после «говорите» — микрофон выключается, понятное сообщение', async () => {
+  const { s, log } = makeSession({ requestTokens: async () => ({ error: 'busy' }) });
+  await s.start();
+  assert.equal(log.states.at(-1), 'busy');
+  assert.equal(log.micStopped, 1);
+  assert.equal(s.isActive, false);
+});
+
+// ---------- Границы фраз по сигналу Google ----------
+test('конец фразы от Google: следующая фраза идёт новой карточкой (новый u)', async () => {
+  const { s, log } = makeSession({ targetLangs: ['az', 'ru'] });
+  await s.start();
+  const [az, ru] = log.translators;
+  az.onInput('Сколько стоит?'); az.onOutput('Neçəyədir?');
+  az.onTurnEnd(); ru.onTurnEnd();
+  az.onInput('А это?'); az.onOutput('Bəs bu?');
+  const us = log.sent.map((p) => p.u);
+  assert.equal(us[0], us[1], 'одна фраза — один u');
+  assert.notEqual(us[1], us[2], 'после конца фразы — новый u');
+  assert.equal(us[2], us[3]);
+});
+
+test('конец фразы у молчащего переводчика не режет фразу пополам', async () => {
+  const { s, log } = makeSession({ targetLangs: ['az', 'ru'] });
+  await s.start();
+  const [az, ru] = log.translators;
+  az.onInput('Сколько '); az.onOutput('Neçə');
+  ru.onTurnEnd(); // ru в этой фразе ничего не переводил
+  az.onInput('стоит?'); az.onOutput('yədir?');
+  const us = new Set(log.sent.map((p) => p.u));
+  assert.equal(us.size, 1);
+});
+
+test('«Стоп», пока микрофон ещё включается, — микрофон не остаётся включённым', async () => {
+  const d = deferred();
+  let micOn = false;
+  const { s, log } = makeSession({
+    mic: { start: async () => { await d.p; micOn = true; }, stop: () => { micOn = false; log.micStopped++; } },
+  });
+  const started = s.start();
+  await s.stop('user');
+  d.resolve();
+  await started;
+  assert.equal(micOn, false);
+  assert.deepEqual(log.ended, [['s0']]);
+});

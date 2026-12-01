@@ -2,7 +2,7 @@
 // ниже — история (новые сверху), её можно листать.
 // Используется и в комнате, и в быстром переводе.
 import { useEffect, useState } from 'react';
-import { splitFeed, PAUSE_MS } from '../room/feed.js';
+import { splitFeed, PAUSE_MS, pinnedSize } from '../room/feed.js';
 
 export default function FeedView({ t, cards, labelFor, emptyText }) {
   const [now, setNow] = useState(Date.now());
@@ -25,7 +25,7 @@ export default function FeedView({ t, cards, labelFor, emptyText }) {
           {labelFor(pinned)}
           {talking && <span className="card__live"> ● {t('speakingNow')}</span>}
         </div>
-        <div className="pinned__main">{main}</div>
+        <div className="pinned__main" style={{ fontSize: pinnedSize(main) }}>{main}</div>
         {sub && <div className="pinned__sub">{sub}</div>}
       </article>
 

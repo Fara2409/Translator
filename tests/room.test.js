@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { targetLangs } from '../src/room/targets.js';
-import { feedReducer, emptyFeed, PAUSE_MS, splitFeed } from '../src/room/feed.js';
+import { feedReducer, emptyFeed, PAUSE_MS, splitFeed, pinnedSize } from '../src/room/feed.js';
 
 test('targetLangs: уникальные языки остальных, без моего', () => {
   assert.deepEqual(targetLangs('tr', [{ speech_lang: 'ru' }, { speech_lang: 'ru' }, { speech_lang: 'tr' }]), ['ru']);
@@ -60,9 +60,9 @@ test('Review Focus 3: двое говорят одновременно — ка�
 test(`пауза больше ${PAUSE_MS} мс у того же говорящего — новая карточка`, () => {
   const ctx = { myId: 'B', myLang: 'ru' };
   let st = feedReducer(emptyFeed, ev({ t: 'Первая.', at: 0 }), ctx);
-  st = feedReducer(st, ev({ t: 'Вторая.', at: 2100 }), ctx);
+  st = feedReducer(st, ev({ t: 'Вторая.', at: PAUSE_MS + 100 }), ctx);
   assert.deepEqual(st.cards.map((c) => c.translation), ['Первая.', 'Вторая.']);
-  st = feedReducer(st, ev({ t: ' И ещё.', at: 3000 }), ctx);
+  st = feedReducer(st, ev({ t: ' И ещё.', at: PAUSE_MS + 1000 }), ctx);
   assert.deepEqual(st.cards.map((c) => c.translation), ['Первая.', 'Вторая. И ещё.']);
 });
 
@@ -106,4 +106,15 @@ test('быстрый перевод: acceptAnyLang — перевод на лю�
   assert.equal(st.cards.length, 1);
   assert.equal(st.cards[0].translation, 'Neçəyədir?');
   assert.equal(st.cards[0].lang, 'az');
+});
+
+test('размер шрифта закреплённой фразы уменьшается с длиной', () => {
+  assert.equal(pinnedSize('Сколько стоит?'), 30);
+  assert.equal(pinnedSize('x'.repeat(90)), 26);
+  assert.equal(pinnedSize('x'.repeat(160)), 22);
+  assert.equal(pinnedSize('x'.repeat(300)), 19);
+});
+
+test('пауза-запасной вариант для деления фраз — 3,5 секунды', () => {
+  assert.equal(PAUSE_MS, 3500);
 });
