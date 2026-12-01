@@ -51,7 +51,7 @@ export default function QuickScreen({ t, lang, setLang, user, profile, onRooms, 
       mic: createMic(),
       doc: document,
       shouldMute: () => player.current.isBusy(),
-      onAudio: (b64) => player.current.play(b64),
+      onAudio: (b64, l) => player.current.play(b64, l),
     });
   }
 
@@ -121,7 +121,10 @@ export default function QuickScreen({ t, lang, setLang, user, profile, onRooms, 
           </button>
         </div>
         {audioInfo && (
-          <p className="muted small">голос: {audioInfo.chunks} сыграно · {audioInfo.skipped} пропущено · звук: {audioInfo.state}</p>
+          <p className="muted small">
+            голос: {audioInfo.chunks} сыграно · {audioInfo.late} опоздало · {audioInfo.skipped} пропущено ·{' '}
+            {Object.entries(audioInfo.byLang).map(([l, n]) => `${l}:${n}`).join(' ') || '—'} · {audioInfo.state} {audioInfo.rate}
+          </p>
         )}
         <button className={'speak' + (live ? ' speak--on' : '')} onClick={toggleSpeak} disabled={speak?.state === 'connecting'}>
           {live ? '■ ' + t('stopSpeaking') : '🎙 ' + t('speak')}

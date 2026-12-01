@@ -73,3 +73,18 @@ test('если голос выключен — куски не играются,
   assert.equal(player.stats().chunks, 0);
   assert.equal(player.stats().skipped, 1);
 });
+
+test('диагностика: куски по языкам и «опоздавшие» куски (между ними была пауза)', () => {
+  const player = createPlayer();
+  player.setEnabled(true);
+  const c = audioContext();
+  const b64 = Buffer.from(new Int16Array(2400).buffer).toString('base64'); // 0,1 с звука
+  c.currentTime = 0;
+  player.play(b64, 'az');
+  player.play(b64, 'az');          // пришёл вовремя — встал в очередь без паузы
+  c.currentTime = 5;               // следующий кусок опоздал: очередь уже доиграла
+  player.play(b64, 'ru');
+  const s = player.stats();
+  assert.deepEqual(s.byLang, { az: 2, ru: 1 });
+  assert.equal(s.late, 1);
+});

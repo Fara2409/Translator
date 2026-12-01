@@ -11,6 +11,8 @@ export function createPlayer() {
   let playUntil = 0; // время движка, до которого уже запланирован звук
   let chunks = 0;    // для проверки на телефоне: сколько кусков голоса сыграно
   let skipped = 0;   // …и сколько пришло, пока голос выключен
+  let late = 0;      // сколько кусков опоздало (очередь уже доиграла → слышна пауза)
+  const byLang = {}; // от какого переводчика пришёл голос
   const sources = new Set();
 
   return {
@@ -21,7 +23,7 @@ export function createPlayer() {
       else this.stop();
     },
     get enabled() { return enabled; },
-    play(b64) {
+    play(b64, lang = '?') {
       if (!enabled) { skipped++; return; }
       const c = unlockAudio();
       const bin = atob(b64);
@@ -36,6 +38,8 @@ export function createPlayer() {
       const src = c.createBufferSource();
       src.buffer = buf;
       src.connect(c.destination);
+      if (chunks > 0 && playUntil < c.currentTime) late++;
+      byLang[lang] = (byLang[lang] || 0) + 1;
       playUntil = Math.max(playUntil, c.currentTime + 0.05);
       src.start(playUntil);
       playUntil += buf.duration;
@@ -47,7 +51,7 @@ export function createPlayer() {
       return enabled && audioContext().currentTime < playUntil + TAIL_MS / 1000;
     },
     stats() {
-      return { chunks, skipped, state: audioContext().state };
+      return { chunks, skipped, late, byLang: { ...byLang }, state: audioContext().state, rate: audioContext().sampleRate };
     },
     stop() {
       for (const s of sources) { try { s.stop(); } catch { /* уже закончился */ } }
