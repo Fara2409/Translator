@@ -30,6 +30,7 @@ export default function QuickScreen({ t, lang, setLang, user, profile, onRooms, 
   });
   const [voice, setVoice] = useState(() => getSetting('quickVoice') === true);
   const [speak, setSpeak] = useState(null);
+  const [audioInfo, setAudioInfo] = useState(null); // ВРЕМЕННО: проверка озвучки на телефоне
   const [feed, dispatch] = useReducer(
     (s, e) => feedReducer(s, e, { myId: user.id, myLang: pair[0], acceptAnyLang: true }),
     emptyFeed,
@@ -77,6 +78,11 @@ export default function QuickScreen({ t, lang, setLang, user, profile, onRooms, 
     setSetting('quickVoice', on);
   };
   useEffect(() => { if (voice) player.current.setEnabled(true); }, []);
+  // ВРЕМЕННО: раз в секунду показываем, сколько кусков голоса пришло и в каком состоянии звук.
+  useEffect(() => {
+    const id = setInterval(() => setAudioInfo(player.current.stats()), 1000);
+    return () => clearInterval(id);
+  }, []);
 
   const setLangAt = (i, l) => setPair((p) => { const n = [...p]; n[i] = l; return n; });
   const other = (l) => (l === pair[0] ? pair[1] : pair[0]);
@@ -114,6 +120,9 @@ export default function QuickScreen({ t, lang, setLang, user, profile, onRooms, 
             {voice ? t('voiceOn') : t('voiceOff')}
           </button>
         </div>
+        {audioInfo && (
+          <p className="muted small">голос: {audioInfo.chunks} сыграно · {audioInfo.skipped} пропущено · звук: {audioInfo.state}</p>
+        )}
         <button className={'speak' + (live ? ' speak--on' : '')} onClick={toggleSpeak} disabled={speak?.state === 'connecting'}>
           {live ? '■ ' + t('stopSpeaking') : '🎙 ' + t('speak')}
         </button>

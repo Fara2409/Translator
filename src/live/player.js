@@ -1,32 +1,29 @@
 // Озвучка перевода: Google присылает голос кусками PCM 16 бит, 24 кГц (base64).
 // Куски ставятся в очередь друг за другом. isBusy() — истина, пока звучит голос
 // и ещё 300 мс после: в это время микрофон «на паузе» (см. SpeakSession.shouldMute).
+// Звучит через общий движок (audio.js) — тот же, что у микрофона.
+import { audioContext, unlockAudio } from './audio.js';
 
 export const TAIL_MS = 300;
 
 export function createPlayer() {
-  let ctx = null;
   let enabled = false;
-  let playUntil = 0; // время ctx, до которого уже запланирован звук
+  let playUntil = 0; // время движка, до которого уже запланирован звук
+  let chunks = 0;    // для проверки на телефоне: сколько кусков голоса сыграно
+  let skipped = 0;   // …и сколько пришло, пока голос выключен
   const sources = new Set();
-
-  const ensure = () => {
-    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
-    if (ctx.state === 'suspended') ctx.resume();
-    return ctx;
-  };
 
   return {
     // Вызывать по нажатию кнопки (жест пользователя нужен iPhone для звука).
     setEnabled(on) {
       enabled = on;
-      if (on) ensure();
+      if (on) unlockAudio();
       else this.stop();
     },
     get enabled() { return enabled; },
     play(b64) {
-      if (!enabled) return;
-      const c = ensure();
+      if (!enabled) { skipped++; return; }
+      const c = unlockAudio();
       const bin = atob(b64);
       const pcm = new Int16Array(bin.length >> 1);
       for (let i = 0; i < pcm.length; i++) {
@@ -42,11 +39,15 @@ export function createPlayer() {
       playUntil = Math.max(playUntil, c.currentTime + 0.05);
       src.start(playUntil);
       playUntil += buf.duration;
+      chunks++;
       sources.add(src);
       src.onended = () => sources.delete(src);
     },
     isBusy() {
-      return !!ctx && enabled && ctx.currentTime < playUntil + TAIL_MS / 1000;
+      return enabled && audioContext().currentTime < playUntil + TAIL_MS / 1000;
+    },
+    stats() {
+      return { chunks, skipped, state: audioContext().state };
     },
     stop() {
       for (const s of sources) { try { s.stop(); } catch { /* уже закончился */ } }
