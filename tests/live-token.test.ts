@@ -61,7 +61,7 @@ test('неправильный запрос → 400', async () => {
     { room_id: ROOM, target_langs: ['de'] },
     { room_id: ROOM, target_langs: ['ru', 'ru'] },
     { room_id: 'not-a-uuid', target_langs: ['ru'] },
-    { target_langs: ['ru'] },
+    { room_id: 123, target_langs: ['ru'] },
   ]) {
     const r = await json(await handle(req(body), fakeDeps()));
     assert.equal(r.status, 400, JSON.stringify(body));
@@ -131,7 +131,37 @@ test('тело запроса токена: модель, перевод на н
   assert.equal(b.uses, 1);
   assert.equal(b.expireTime, '2026-11-30T12:30:00.000Z');
   assert.equal(b.newSessionExpireTime, '2026-11-30T12:01:00.000Z');
-  assert.equal(b.liveConnectConstraints.model, 'models/gemini-3.5-live-translate-preview');
-  assert.deepEqual(b.liveConnectConstraints.config.translationConfig, { targetLanguageCode: 'ru', echoTargetLanguage: false });
-  assert.deepEqual(b.liveConnectConstraints.config.responseModalities, ['AUDIO']);
+  // В «сыром» REST-запросе поле называется bidiGenerateContentSetup (liveConnectConstraints —
+  // только имя в библиотеках Google; Google ответил 400 «Unknown name»). Внутри — тот же setup,
+  // что телефон шлёт по WebSocket (форма проверена на пробе).
+  assert.equal('liveConnectConstraints' in b, false);
+  assert.deepEqual(b.bidiGenerateContentSetup, {
+    model: 'models/gemini-3.5-live-translate-preview',
+    generationConfig: {
+      responseModalities: ['AUDIO'],
+      translationConfig: { targetLanguageCode: 'ru', echoTargetLanguage: false },
+    },
+    inputAudioTranscription: {},
+    outputAudioTranscription: {},
+  });
+});
+
+test('быстрый перевод: без room_id → 200, комната не проверяется, сессии без комнаты', async () => {
+  const rows: unknown[] = [];
+  const deps = fakeDeps({
+    isMember: async () => { throw new Error('не должен вызываться'); },
+    roomOpen: async () => { throw new Error('не должен вызываться'); },
+    insertSessions: async (r: { target_lang: string }[]) => { rows.push(...r); return r.map((x, i) => ({ id: 's' + i, target_lang: x.target_lang })); },
+  });
+  const r = await json(await handle(req({ target_langs: ['ru', 'az'] }), deps));
+  assert.equal(r.status, 200);
+  assert.equal(r.body.sessions.length, 2);
+  assert.deepEqual(rows.map((x: any) => x.room_id), [null, null]);
+});
+
+test('быстрый перевод: лимиты те же', async () => {
+  const r1 = await json(await handle(req({ target_langs: ['ru'] }), fakeDeps({ usedSecondsToday: async () => 3600 })));
+  assert.equal(r1.status, 429);
+  const r2 = await json(await handle(req({ room_id: null, target_langs: ['ru', 'az'] }), fakeDeps({ activeSessions: async () => 4 })));
+  assert.equal(r2.status, 409);
 });

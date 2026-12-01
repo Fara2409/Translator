@@ -23,6 +23,7 @@ export class LiveTranslator {
     this.onTurnEnd = () => {};
     this.onError = () => {};
     this.onClose = () => {};
+    this.onAudio = () => {}; // голос перевода: base64, PCM 16 бит, 24 кГц
   }
 
   start() {
@@ -72,6 +73,9 @@ export class LiveTranslator {
     if (!sc) return;
     if (sc.inputTranscription?.text) this.onInput(sc.inputTranscription.text, sc.inputTranscription.languageCode);
     if (sc.outputTranscription?.text) this.onOutput(sc.outputTranscription.text, sc.outputTranscription.languageCode);
+    for (const part of sc.modelTurn?.parts || []) {
+      if (part.inlineData?.data) this.onAudio(part.inlineData.data);
+    }
     if (sc.turnComplete || sc.generationComplete) this.onTurnEnd();
   }
 

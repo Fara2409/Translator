@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { targetLangs } from '../src/room/targets.js';
-import { feedReducer, emptyFeed, PAUSE_MS } from '../src/room/feed.js';
+import { feedReducer, emptyFeed, PAUSE_MS, splitFeed } from '../src/room/feed.js';
 
 test('targetLangs: уникальные языки остальных, без моего', () => {
   assert.deepEqual(targetLangs('tr', [{ speech_lang: 'ru' }, { speech_lang: 'ru' }, { speech_lang: 'tr' }]), ['ru']);
@@ -79,4 +79,31 @@ test('лента хранит не больше 200 карточек', () => {
   for (let i = 0; i < 205; i++) st = feedReducer(st, ev({ u: 'u' + i, t: String(i), at: i }), ctx);
   assert.equal(st.cards.length, 200);
   assert.equal(st.cards[0].translation, '5');
+});
+
+test('splitFeed: последняя начатая фраза закреплена, история — новые сверху', () => {
+  const cards = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+  const { pinned, history } = splitFeed(cards);
+  assert.equal(pinned.id, 'c');
+  assert.deepEqual(history.map((c) => c.id), ['b', 'a']);
+  assert.deepEqual(splitFeed([]), { pinned: null, history: [] });
+});
+
+test('Review: двое говорят — закреплён тот, кто начал последним, второй уходит в историю', () => {
+  const ctx = { myId: 'C', myLang: 'ru' };
+  let st = feedReducer(emptyFeed, ev({ u: 'a1', s: 'A', n: 'Ахмет', t: 'Раз ', at: 0 }), ctx);
+  st = feedReducer(st, ev({ u: 'b1', s: 'B', n: 'Айсель', t: 'Один ', at: 50 }), ctx);
+  st = feedReducer(st, ev({ u: 'a1', s: 'A', n: 'Ахмет', t: 'два', at: 100 }), ctx);
+  const { pinned, history } = splitFeed(st.cards);
+  assert.equal(pinned.name, 'Айсель');
+  assert.equal(history[0].translation, 'Раз два', 'Ахмет дописывается в истории');
+});
+
+test('быстрый перевод: acceptAnyLang — перевод на любой язык пары показывается', () => {
+  const ctx = { myId: 'me', myLang: 'ru', acceptAnyLang: true };
+  let st = feedReducer(emptyFeed, ev({ s: 'me', k: 'in', l: null, t: 'Сколько стоит?' }), ctx);
+  st = feedReducer(st, ev({ s: 'me', l: 'az', t: 'Neçəyədir?' }), ctx);
+  assert.equal(st.cards.length, 1);
+  assert.equal(st.cards[0].translation, 'Neçəyədir?');
+  assert.equal(st.cards[0].lang, 'az');
 });

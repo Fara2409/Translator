@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import LangSwitch from '../components/LangSwitch.jsx';
 import { supabase, rpcErrorKey } from '../lib/supabase.js';
 
-export default function RoomsScreen({ t, lang, setLang, profile, notice, onOpen, onProfile }) {
+export default function RoomsScreen({ t, lang, setLang, profile, notice, onOpen, onJoin, onBack }) {
   const [rooms, setRooms] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(notice || '');
@@ -35,19 +35,19 @@ export default function RoomsScreen({ t, lang, setLang, profile, notice, onOpen,
   return (
     <main className="screen">
       <header className="topbar">
-        <button className="link-btn" onClick={onProfile}>{profile.display_name} · {t('lang_' + profile.speech_lang)}</button>
+        <button className="link-btn" onClick={onBack}>← {t('quickTitle')}</button>
         <LangSwitch lang={lang} onChange={setLang} />
       </header>
 
       <section className="hero">
         <img className="hero__logo" src={`${import.meta.env.BASE_URL}icon-192.png`} alt="" />
-        <h1>{t('appName')}</h1>
+        <h1>{t('multiPhone')}</h1>
         <p className="muted">{t('tagline')}</p>
         <button className="btn btn--primary btn--block btn--big" onClick={create} disabled={busy}>
           {busy ? t('loading') : t('newConversation')}
         </button>
+        <button className="btn btn--block" onClick={onJoin}>{t('joinConversation')}</button>
         {error && <p className="form-error">{error}</p>}
-        <p className="muted small">{t('joinHint')}</p>
       </section>
 
       <section className="panel">

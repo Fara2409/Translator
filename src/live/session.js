@@ -16,8 +16,12 @@ const CHUNK_MS = 100;
 const SERVER_ERRORS = { busy: 'busy', daily_limit: 'limit', room_closed: 'room_closed' };
 
 export class SpeakSession {
-  constructor({ me, targetLangs, requestTokens, endSessions, send, createTranslator, mic, doc, now = Date.now }) {
-    Object.assign(this, { me, targetLangs, requestTokens, endSessions, send, createTranslator, mic, doc, now });
+  // shouldMute() — истина, пока телефон сам произносит перевод: звук с микрофона не шлём,
+//                   иначе приложение переведёт собственный голос.
+// onAudio(b64, lang) — голос перевода от Google (для озвучки).
+  constructor({ me, targetLangs, requestTokens, endSessions, send, createTranslator, mic, doc,
+    now = Date.now, shouldMute = () => false, onAudio = () => {} }) {
+    Object.assign(this, { me, targetLangs, requestTokens, endSessions, send, createTranslator, mic, doc, now, shouldMute, onAudio });
     this.active = false;
     this.stopping = false;
     this.cancelled = false;
@@ -55,6 +59,7 @@ export class SpeakSession {
       const tr = this.createTranslator({ token: s.token, targetLang: s.target_lang });
       tr.onInput = (text) => { if (i === 0) this._send('in', null, text); };
       tr.onOutput = (text) => this._send('out', s.target_lang, text);
+      tr.onAudio = (b64) => this.onAudio(b64, s.target_lang);
       tr.onError = (code) => this.stop(code === 'quota' ? 'quota' : 'error');
       return tr;
     });
@@ -77,6 +82,7 @@ export class SpeakSession {
 
   _chunk({ pcm, peak }) {
     if (!this.active || this.stopping) return;
+    if (this.shouldMute()) return; // телефон говорит — не слушаем и тишину не считаем
     for (const t of this.translators) t.sendChunk(pcm);
     this.silentMs = peak < SILENCE_PEAK ? this.silentMs + CHUNK_MS : 0;
     if (this.silentMs >= SILENCE_STOP_MS) this.stop('silence');

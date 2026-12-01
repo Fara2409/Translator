@@ -9,8 +9,9 @@ const MAX_CARDS = 200;
 
 export const emptyFeed = { cards: [] };
 
-export function feedReducer(state, e, { myId, myLang }) {
-  if (e.k === 'out' && e.l !== myLang) return state; // перевод не на мой язык
+// acceptAnyLang — для быстрого перевода на одном телефоне: показываем перевод на любой язык пары.
+export function feedReducer(state, e, { myId, myLang, acceptAnyLang = false }) {
+  if (e.k === 'out' && !acceptAnyLang && e.l !== myLang) return state; // перевод не на мой язык
   if (!e.t) return state;
 
   const cards = state.cards.slice();
@@ -39,8 +40,14 @@ export function feedReducer(state, e, { myId, myLang }) {
 
   const c = { ...cards[idx], lastAt: e.at };
   if (e.k === 'in') c.original += e.t;
-  else c.translation += e.t;
+  else { c.translation += e.t; c.lang = e.l; }
   cards[idx] = c;
 
   return { cards: cards.length > MAX_CARDS ? cards.slice(cards.length - MAX_CARDS) : cards };
+}
+
+// Для экрана: последняя начатая фраза — закреплена крупно; остальные — история, новые сверху.
+export function splitFeed(cards) {
+  if (!cards.length) return { pinned: null, history: [] };
+  return { pinned: cards[cards.length - 1], history: cards.slice(0, -1).reverse() };
 }

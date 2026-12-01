@@ -88,7 +88,7 @@ export async function callFunction(name, body, { keepalive = false } = {}) {
 }
 
 // Ошибка SQL-функции (raise exception 'room_closed') → код для перевода.
-const RPC_ERRORS = ['room_not_found', 'room_closed', 'room_full', 'too_many_rooms', 'no_profile', 'not_owner'];
+const RPC_ERRORS = ['room_not_found', 'room_closed', 'room_full', 'too_many_rooms', 'too_many_attempts', 'no_profile', 'not_owner'];
 export function rpcErrorKey(error) {
   const code = RPC_ERRORS.find((c) => error?.message?.includes(c));
   return code ? `err_${code}` : 'err_generic';

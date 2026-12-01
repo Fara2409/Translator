@@ -163,3 +163,55 @@ button { cursor: pointer; }
   display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center;
 }
 .qr { width: 260px; height: 260px; background: #fff; border-radius: 12px; padding: 8px; image-rendering: pixelated; }
+
+/* ---------- Этап 1.5: экраны на всю высоту, лента с закреплённой фразой ---------- */
+.room, .quick {
+  height: 100dvh; max-width: 640px; margin: 0 auto;
+  display: flex; flex-direction: column; overflow: hidden;
+  padding: calc(env(safe-area-inset-top) + 10px) 12px 0;
+}
+.quick .topbar { margin-bottom: 8px; }
+
+.feedview { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.feedview .feed__empty { margin-top: 12vh; }
+
+.pinned {
+  flex: none; background: var(--card); border-radius: var(--radius);
+  padding: 16px 18px; max-height: 48dvh; overflow-y: auto;
+  border: 2px solid var(--accent);
+}
+.pinned--mine { background: var(--accent-soft); }
+.pinned__main { font-size: 30px; line-height: 1.25; font-weight: 600; white-space: pre-wrap; }
+.pinned__sub { font-size: 16px; color: var(--muted); margin-top: 10px; white-space: pre-wrap; }
+
+.history { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: 12px; }
+.history__title { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin: 4px 2px 6px; }
+.hist { padding: 10px 4px; border-top: 1px solid var(--line); font-size: 17px; line-height: 1.35; }
+.hist__who { color: var(--muted); font-size: 0.85em; }
+.hist__sub { color: var(--muted); font-size: 14px; margin-top: 2px; }
+
+/* Нижняя панель теперь часть экрана, а не поверх ленты */
+.room .speakbar, .quick .speakbar { position: static; background: none; padding-left: 0; padding-right: 0; }
+.speakbar__row { display: flex; gap: 8px; }
+.speakbar__links { display: flex; justify-content: space-between; width: 100%; max-width: 560px; gap: 12px; font-size: 0.95rem; }
+.voice { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 14px; font-size: 0.95rem; }
+.voice--on { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+
+/* Пара языков */
+.pair { display: flex; align-items: flex-end; gap: 8px; margin-bottom: 10px; }
+.pair__side { flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; color: var(--muted); }
+.pair__side select {
+  width: 100%; border: 1px solid var(--line); border-radius: 12px; padding: 11px 10px;
+  background: var(--card); color: var(--text); font-size: 16px;
+}
+.pair__swap {
+  flex: none; width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--line);
+  background: var(--card); font-size: 1.3rem;
+}
+
+/* Вход по коду и сканер */
+.code-input { text-align: center; font-size: 28px !important; letter-spacing: 0.15em; font-variant-numeric: tabular-nums; }
+.scanner { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.scanner video { width: 100%; max-width: 360px; aspect-ratio: 1; object-fit: cover; border-radius: 16px; background: #000; }
+.joincode { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.joincode strong { font-size: 34px; letter-spacing: 0.12em; font-variant-numeric: tabular-nums; }

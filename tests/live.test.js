@@ -244,3 +244,33 @@ test('ответы сервера превращаются в понятные �
     assert.deepEqual(log.states, ['connecting', state], error);
   }
 });
+
+// ---------- Голос ----------
+test('голос перевода: inlineData → onAudio', async () => {
+  const { tr } = makeTranslator();
+  const got = [];
+  tr.onAudio = (b64) => got.push(b64);
+  const p = tr.start(); FakeWS.last.open(); await p;
+  FakeWS.last.msg({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: 'QUJD' } }] } } });
+  assert.deepEqual(got, ['QUJD']);
+});
+
+test('пока телефон говорит (shouldMute), звук не уходит и тишина не считается', async () => {
+  let muted = true;
+  const { s, log, chunk } = makeSession({ shouldMute: () => muted });
+  await s.start();
+  for (let i = 0; i < 700; i++) chunk(0.001);
+  assert.equal(log.translators[0].chunks, 0, 'ничего не отправлено');
+  assert.equal(log.states.at(-1), 'live', 'автостоп не сработал');
+  muted = false;
+  chunk(0.5);
+  assert.equal(log.translators[0].chunks, 1);
+});
+
+test('голос от переводчика передаётся наружу вместе с языком', async () => {
+  const heard = [];
+  const { s, log } = makeSession({ targetLangs: ['az', 'ru'], onAudio: (b64, lang) => heard.push([b64, lang]) });
+  await s.start();
+  log.translators[1].onAudio('AAA');
+  assert.deepEqual(heard, [['AAA', 'ru']]);
+});

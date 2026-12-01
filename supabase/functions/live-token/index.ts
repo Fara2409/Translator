@@ -3,7 +3,8 @@
 // Выдаёт телефону говорящего одноразовые ключи (токены) к живому переводчику
 // Google — по одному на каждый язык слушателей. Сам ключ Gemini остаётся здесь.
 //
-// Запрос:  POST { room_id, target_langs: ['ru', ...] }  + вход пользователя
+// Запрос:  POST { room_id?, target_langs: ['ru', ...] }  + вход пользователя
+//          без room_id — «быстрый перевод» на одном телефоне (комната не проверяется)
 // Ответ:   200 { sessions: [{ session_id, target_lang, token, expires_at }] }
 // Ошибки:  401 unauthorized · 400 bad_request · 403 not_member | room_closed
 //          429 daily_limit · 409 busy · 502 gemini_error · 500 server_error
@@ -40,7 +41,7 @@ export type Deps = {
   roomOpen(roomId: string): Promise<boolean>;
   activeSessions(): Promise<number>;
   usedSecondsToday(userId: string): Promise<number>;
-  insertSessions(rows: { user_id: string; room_id: string; target_lang: string }[]): Promise<{ id: string; target_lang: string }[]>;
+  insertSessions(rows: { user_id: string; room_id: string | null; target_lang: string }[]): Promise<{ id: string; target_lang: string }[]>;
   endSessions(ids: string[]): Promise<void>;
   createGeminiToken(lang: string): Promise<{ token: string; expires_at: string }>;
 };
@@ -52,24 +53,29 @@ export function tokenRequestBody(lang: string, now: Date) {
     uses: 1,
     expireTime: new Date(now.getTime() + 30 * 60_000).toISOString(),
     newSessionExpireTime: new Date(now.getTime() + 60_000).toISOString(),
-    liveConnectConstraints: {
+    // В REST-запросе поле называется bidiGenerateContentSetup (не liveConnectConstraints —
+    // так оно называется только в библиотеках Google). Внутри — тот же setup, что телефон
+    // отправляет по WebSocket. Всё, что здесь указано, Google закрепляет за токеном.
+    bidiGenerateContentSetup: {
       model: MODEL,
-      config: {
+      generationConfig: {
         responseModalities: ['AUDIO'],
-        inputAudioTranscription: {},
-        outputAudioTranscription: {},
         translationConfig: { targetLanguageCode: lang, echoTargetLanguage: false },
       },
+      inputAudioTranscription: {},
+      outputAudioTranscription: {},
     },
   };
 }
 
-function parseBody(b: any): { roomId: string; langs: string[] } | null {
-  if (!b || typeof b.room_id !== 'string' || !UUID.test(b.room_id)) return null;
+function parseBody(b: any): { roomId: string | null; langs: string[] } | null {
+  if (!b) return null;
+  const solo = b.room_id === undefined || b.room_id === null;
+  if (!solo && (typeof b.room_id !== 'string' || !UUID.test(b.room_id))) return null;
   const langs = b.target_langs;
   if (!Array.isArray(langs) || langs.length < 1 || langs.length > 3) return null;
   if (!langs.every((l) => LANGS.includes(l)) || new Set(langs).size !== langs.length) return null;
-  return { roomId: b.room_id, langs };
+  return { roomId: solo ? null : b.room_id, langs };
 }
 
 export async function handle(req: Request, deps: Deps): Promise<Response> {
@@ -90,8 +96,10 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     const p = parseBody(body);
     if (!p) return fail(400, 'bad_request');
 
-    if (!(await deps.isMember(p.roomId, user.id))) return fail(403, 'not_member');
-    if (!(await deps.roomOpen(p.roomId))) return fail(403, 'room_closed');
+    if (p.roomId) {
+      if (!(await deps.isMember(p.roomId, user.id))) return fail(403, 'not_member');
+      if (!(await deps.roomOpen(p.roomId))) return fail(403, 'room_closed');
+    }
     if ((await deps.usedSecondsToday(user.id)) >= DAILY_LIMIT_SECONDS) return fail(429, 'daily_limit');
     if ((await deps.activeSessions()) + p.langs.length > MAX_ACTIVE_SESSIONS) return fail(409, 'busy');
 
@@ -186,7 +194,10 @@ if (Deno) {
         body: JSON.stringify(body),
       });
       if (!res.ok) {
-        console.error('live-token: gemini status ' + res.status);
+        // Текст ошибки Google описывает только наш запрос (какое поле не так) —
+        // личных данных в нём нет, а без него не понять, что исправить.
+        const detail = (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 400);
+        console.error('live-token: gemini status ' + res.status + ' ' + detail);
         throw new Error('gemini');
       }
       const j = await res.json();

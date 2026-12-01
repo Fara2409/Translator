@@ -2,7 +2,8 @@
 // Слушателю ничего нажимать не нужно — перевод появляется сам, экран не гаснет.
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { supabase, callFunction, rpcErrorKey } from '../lib/supabase.js';
-import { feedReducer, emptyFeed, PAUSE_MS } from './feed.js';
+import { feedReducer, emptyFeed } from './feed.js';
+import FeedView from '../components/FeedView.jsx';
 import { targetLangs } from './targets.js';
 import { useRoomChannel } from './useRoomChannel.js';
 import QrPanel from './QrPanel.jsx';
@@ -28,11 +29,9 @@ export default function RoomScreen({ t, user, profile, roomId, onExit }) {
   const [ended, setEnded] = useState(false);
   const [showQr, setShowQr] = useState(false);
   const [speak, setSpeak] = useState(null); // { state, reason }
-  const [, tick] = useState(0);
   const ctx = useRef({ myId: me.id, myLang: me.speech_lang });
   ctx.current = { myId: me.id, myLang: me.speech_lang };
   const [feed, dispatch] = useReducer((s, e) => feedReducer(s, e, ctx.current), emptyFeed);
-  const feedEnd = useRef(null);
 
   const { members, ready, send } = useRoomChannel(roomId, me, {
     onText: dispatch,
@@ -41,7 +40,7 @@ export default function RoomScreen({ t, user, profile, roomId, onExit }) {
 
   // Данные комнаты (токен для QR, кто создатель)
   useEffect(() => {
-    supabase.from('tr_rooms').select('id, created_by, join_token, expires_at, closed_at').eq('id', roomId).maybeSingle()
+    supabase.from('tr_rooms').select('id, created_by, join_token, join_code, expires_at, closed_at').eq('id', roomId).maybeSingle()
       .then(({ data }) => {
         setRoom(data);
         if (!data || data.closed_at || new Date(data.expires_at) <= new Date()) setEnded(true);
@@ -84,13 +83,6 @@ export default function RoomScreen({ t, user, profile, roomId, onExit }) {
     return () => { document.removeEventListener('visibilitychange', take); lock?.release().catch(() => {}); };
   }, []);
 
-  // Прокрутка к новому тексту и «говорит…», пока идёт речь
-  useEffect(() => { feedEnd.current?.scrollIntoView({ block: 'end' }); }, [feed]);
-  useEffect(() => {
-    const id = setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(id);
-  }, []);
-
   const others = members.filter((m) => m.id !== me.id);
   const live = speak?.state === 'live' || speak?.state === 'connecting';
 
@@ -110,7 +102,6 @@ export default function RoomScreen({ t, user, profile, roomId, onExit }) {
     onExit();
   };
 
-  const now = Date.now();
   const isCreator = room?.created_by === me.id;
 
   return (
@@ -129,26 +120,12 @@ export default function RoomScreen({ t, user, profile, roomId, onExit }) {
         {!ready && !ended && <span className="muted small">{t('loading')}</span>}
       </div>
 
-      <section className="feed">
-        {feed.cards.length === 0 && <p className="muted feed__empty">{t('feedEmpty')}</p>}
-        {feed.cards.map((c, i) => {
-          const main = c.translation || c.original;
-          const sub = c.translation ? c.original : '';
-          const isLastOfSpeaker = !feed.cards.slice(i + 1).some((x) => x.speakerId === c.speakerId);
-          const talking = isLastOfSpeaker && now - c.lastAt < PAUSE_MS + 500;
-          return (
-            <article key={c.id} className={'card' + (c.mine ? ' card--mine' : '')}>
-              <div className="card__who">
-                {c.mine ? t('you') : c.name}
-                {talking && <span className="card__live"> ● {t('speakingNow')}</span>}
-              </div>
-              <div className="card__main">{main}</div>
-              {sub && <div className="card__sub">{sub}</div>}
-            </article>
-          );
-        })}
-        <div ref={feedEnd} />
-      </section>
+      <FeedView
+        t={t}
+        cards={feed.cards}
+        labelFor={(c) => (c.mine ? t('you') : c.name)}
+        emptyText={t('feedEmpty')}
+      />
 
       <footer className="speakbar">
         {ended ? (
@@ -168,7 +145,7 @@ export default function RoomScreen({ t, user, profile, roomId, onExit }) {
         )}
       </footer>
 
-      {showQr && room && <QrPanel t={t} token={room.join_token} onClose={() => setShowQr(false)} />}
+      {showQr && room && <QrPanel t={t} token={room.join_token} code={room.join_code} onClose={() => setShowQr(false)} />}
     </main>
   );
 }
