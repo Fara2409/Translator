@@ -55,11 +55,16 @@ export class SpeakSession {
     if (this.cancelled) return this._finish('user');
 
     this.u = `${this.me.id}:${this.now()}`; // одна «реплика» на одно нажатие
+    // Голос: звучит только у переводчика, который в этой фразе прислал ТЕКСТ перевода.
+    // Второй переводчик в это время повторяет ваши же слова голосом (без текста) —
+    // если играть оба, они перемешиваются в «робота». Пока текста нет, голос ждёт.
+    this.voice = res.sessions.map(() => ({ open: false, pending: [] }));
     this.translators = res.sessions.map((s, i) => {
       const tr = this.createTranslator({ token: s.token, targetLang: s.target_lang });
       tr.onInput = (text) => { if (i === 0) this._send('in', null, text); };
-      tr.onOutput = (text) => this._send('out', s.target_lang, text);
-      tr.onAudio = (b64) => this.onAudio(b64, s.target_lang);
+      tr.onOutput = (text) => { this._send('out', s.target_lang, text); this._openVoice(i, s.target_lang); };
+      tr.onAudio = (b64) => this._audio(i, b64, s.target_lang);
+      tr.onTurnEnd = () => { this.voice[i] = { open: false, pending: [] }; };
       tr.onError = (code) => this.stop(code === 'quota' ? 'quota' : 'error');
       return tr;
     });
@@ -74,6 +79,20 @@ export class SpeakSession {
 
     this.doc?.addEventListener('visibilitychange', this._onVis);
     this.onState('live');
+  }
+
+  _audio(i, b64, lang) {
+    const v = this.voice[i];
+    if (v.open) this.onAudio(b64, lang);
+    else if (v.pending.length < 300) v.pending.push(b64); // ~30 с запаса, дальше не копим
+  }
+
+  _openVoice(i, lang) {
+    const v = this.voice[i];
+    if (v.open) return;
+    v.open = true;
+    for (const b of v.pending) this.onAudio(b, lang);
+    v.pending = [];
   }
 
   _send(k, l, t) {

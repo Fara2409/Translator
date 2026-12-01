@@ -267,10 +267,28 @@ test('пока телефон говорит (shouldMute), звук не ухо�
   assert.equal(log.translators[0].chunks, 1);
 });
 
-test('голос от переводчика передаётся наружу вместе с языком', async () => {
+test('голос звучит только у переводчика, который прислал текст перевода (на пробе: ru:29 az:28 → «робот»)', async () => {
   const heard = [];
   const { s, log } = makeSession({ targetLangs: ['az', 'ru'], onAudio: (b64, lang) => heard.push([b64, lang]) });
   await s.start();
-  log.translators[1].onAudio('AAA');
-  assert.deepEqual(heard, [['AAA', 'ru']]);
+  const [az, ru] = log.translators;
+  // Вы говорите по-русски: оба присылают голос, но текст перевода — только переводчик на az.
+  az.onAudio('A1'); ru.onAudio('R1');
+  assert.deepEqual(heard, [], 'пока нет текста — голос ждёт');
+  az.onOutput('Bu çörək ');
+  assert.deepEqual(heard, [['A1', 'az']], 'текст пришёл — накопленный голос az звучит по порядку');
+  az.onAudio('A2'); ru.onAudio('R2');
+  assert.deepEqual(heard, [['A1', 'az'], ['A2', 'az']], 'голос ru (повтор ваших слов) не звучит');
+});
+
+test('после конца фразы — заново: следующую фразу может озвучить другой переводчик', async () => {
+  const heard = [];
+  const { s, log } = makeSession({ targetLangs: ['az', 'ru'], onAudio: (b64, lang) => heard.push([b64, lang]) });
+  await s.start();
+  const [az, ru] = log.translators;
+  az.onOutput('Salam'); az.onAudio('A1');
+  az.onTurnEnd(); ru.onTurnEnd();
+  // Продавец отвечает по-азербайджански → переводит ru.
+  az.onAudio('A2'); ru.onAudio('R1'); ru.onOutput('Здравствуйте');
+  assert.deepEqual(heard, [['A1', 'az'], ['R1', 'ru']]);
 });
